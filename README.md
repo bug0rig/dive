@@ -47,6 +47,12 @@ On touch: drag = X/Y, **pinch on a window = Z**, pinch on empty space = zoom.
 sudo apt install build-essential pkg-config \
     libx11-dev libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev
 
+# ALT Linux (apt-get there is RPM-based):
+sudo apt-get install gcc pkg-config \
+    libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel libGL-devel
+# …or: sudo epm install libX11-devel libXcomposite-devel \
+#          libXdamage-devel libXfixes-devel libGL-devel
+
 make
 ./dive            # takes over your X session as the window manager
 ./dive xterm      # …or spawn apps on startup: ./dive xterm firefox
@@ -134,7 +140,10 @@ make demo    # narrative walkthrough of every gesture, numerically
 ## Status & honest limitations
 
 v0.1. The 3D core is fully tested; the native WM compiles clean
-(`-Wall -Wextra`) against current `libxcomposite ≥ 0.4.5` headers and runs the
+(`-Wall -Wextra`) against both current and older X11 headers (the Makefile
+probes for the 2-arg vs 5-arg `XCompositeNameWindowPixmap` and for
+`XFixesSetWindowShapeInput`, so older libXcomposite/libXfixes — e.g. on
+ALT Linux — build via fallbacks) and runs the
 standard composited-WM playbook, but **has not yet had its first live X session
 in this repo's CI** (there's no X server in the development sandbox) — the
 browser twin is the battle-tested path today. Known v1 limitations, detailed in

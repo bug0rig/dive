@@ -82,10 +82,14 @@ exactly (plus spawn-from-the-deep and minimize-to-dock tweens).
 - **Clients**: manual XComposite redirect + per-client XDamage
   (`XDamageReportRawRectangles`). Size grants honour ConfigureRequests but
   position is dive's business — clients live at (0,0) in X and are placed by
-  the 3D model when rendering. The 5-argument
-  `XCompositeNameWindowPixmap` (libXcomposite ≥ 0.4.5, i.e. every current
-  distro) names the pixmap; appealed to per resize, recreated on
-  ConfigureNotify size changes.
+  the 3D model when rendering. `XCompositeNameWindowPixmap` names the
+  pixmap (recreated on ConfigureNotify size changes) through a wrapper
+  that supports **both** historical signatures — the old 2-argument form
+  (still shipped by e.g. ALT Linux's libXcomposite) and the modern
+  5-argument form. The Makefile probes the installed headers
+  (`tests/probe/`) and defines the fallback automatically; the same probe
+  mechanism selects `XFixesSetWindowShapeInput` vs the older
+  `XFixesSetWindowShapeRegion(ShapeInput)` for the overlay input shape.
 - **Output**: a fullscreen override-redirect GLX window. Its *input shape is
   emptied* (XFixesSetWindowShapeInput), so pointer events fall through to
   clients while pixels composite on top. Texture-from-pixmap

@@ -68,6 +68,18 @@
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xdamage.h>
 #include <X11/extensions/Xfixes.h>
+#include <X11/XKBlib.h> /* XkbKeycodeToKeysym (XKeycodeToKeysym is deprecated) */
+
+/* Shape kind for XFixesSetWindowShapeRegion fallback (old libXfixes
+ * without XFixesSetWindowShapeInput; see Makefile probe). */
+#if defined(__has_include)
+# if __has_include(<X11/extensions/shape.h>)
+#  include <X11/extensions/shape.h>
+# endif
+#endif
+#ifndef ShapeInput
+#define ShapeInput 2 /* wire value, stable since X11R6 shape extension */
+#endif
 
 #include <GL/gl.h>
 #include <GL/glx.h>
@@ -76,17 +88,38 @@
 #include "config.h"
 
 /* GLX_EXT_texture_from_pixmap tokens + entry points (avoid depending
- * on glxext.h being installed). */
+ * on glxext.h being installed). Each token is guarded individually:
+ * some distro glx.h files define only some of them (reported on ALT
+ * Linux, where GLX_TEXTURE_TARGET_EXT exists but
+ * GLX_TEXTURE_TARGET_2D_EXT did not). Values are from glxext.h. */
 #ifndef GLX_TEXTURE_FORMAT_EXT
 #define GLX_TEXTURE_FORMAT_EXT            0x20B0
+#endif
+#ifndef GLX_TEXTURE_TARGET_EXT
 #define GLX_TEXTURE_TARGET_EXT            0x20B1
+#endif
+#ifndef GLX_TEXTURE_FORMAT_NONE_EXT
 #define GLX_TEXTURE_FORMAT_NONE_EXT       0x20B2
+#endif
+#ifndef GLX_TEXTURE_FORMAT_RGBA_EXT
 #define GLX_TEXTURE_FORMAT_RGBA_EXT       0x20B3
+#endif
+#ifndef GLX_TEXTURE_FORMAT_RGB_EXT
 #define GLX_TEXTURE_FORMAT_RGB_EXT        0x20B4
+#endif
+#ifndef GLX_TEXTURE_TARGET_1D_EXT
 #define GLX_TEXTURE_TARGET_1D_EXT         0x20B6
+#endif
+#ifndef GLX_TEXTURE_TARGET_2D_EXT
 #define GLX_TEXTURE_TARGET_2D_EXT         0x20B7
+#endif
+#ifndef GLX_FRONT_LEFT_EXT
 #define GLX_FRONT_LEFT_EXT                0x20B9
+#endif
+#ifndef GLX_FRONT_EXT
 #define GLX_FRONT_EXT                     0x20BA
+#endif
+#ifndef GLX_BACK_EXT
 #define GLX_BACK_EXT                      0x20BC
 #endif
 typedef void (*PFNGLXBINDTEXIMAGEEXTPROC)(Display *, GLXPixmap, int, const int *);
@@ -374,12 +407,27 @@ static void upload_textured_quad(mat4 model, float alpha) {
     glDisable(GL_TEXTURE_2D);
 }
 
+/* XCompositeNameWindowPixmap changed signature in libXcomposite 0.4:
+ *   old: Pixmap f(Display*, Window)                (pixmap sized to window)
+ *   new: Pixmap f(Display*, Window, Pixmap, w, h)  (0 pixmap = create new)
+ * The Makefile probes the installed header (tests/probe/composite5.c)
+ * and defines DIVE_COMPOSITE_OLD_API when only the 2-arg form exists
+ * (e.g. older ALT Linux branches). Both forms create a fresh pixmap. */
+static Pixmap dive_name_window_pixmap(Display *d, Window win, int w, int h) {
+#ifdef DIVE_COMPOSITE_OLD_API
+    (void)w; (void)h; /* old API sizes the pixmap to the window itself;
+                         c->w3.w/h mirror the window size, so they agree */
+    return XCompositeNameWindowPixmap(d, win);
+#else
+    return XCompositeNameWindowPixmap(d, win, 0, w, h);
+#endif
+}
+
 static int ensure_client_pixmap(Client *c) {
     int w = (int)lrintf(c->w3.w), h = (int)lrintf(c->w3.h);
     if (w <= 0 || h <= 0) return 0;
-    Pixmap pm = XCompositeNameWindowPixmap(dpy, c->win, 0, w, h);
-    /* XCompositeNameWindowPixmap creates a NEW pixmap each call when
-     * passed 0; we manage lifetime ourselves below. */
+    Pixmap pm = dive_name_window_pixmap(dpy, c->win, w, h);
+    /* creates a NEW pixmap each call; we manage lifetime ourselves below. */
     if (!pm) return 0;
     if (c->pixmap) {
         /* replace old */
@@ -786,7 +834,7 @@ static int xerror_handler(Display *d, XErrorEvent *e) {
 }
 
 static void handle_key(XKeyEvent *ke) {
-    KeySym ks = XKeycodeToKeysym(dpy, ke->keycode, 0);
+    KeySym ks = XkbKeycodeToKeysym(dpy, ke->keycode, 0, 0);
     unsigned int mod = ke->state & (DIVE_MOD | DIVE_ALT);
     int shift = (ke->state & ShiftMask) != 0;
     float step = shift ? 130.0f : 30.0f;
@@ -1037,7 +1085,12 @@ static int setup_gl(void) {
 
     /* let pointer events fall through to clients beneath us */
     XserverRegion empty = XFixesCreateRegion(dpy, NULL, 0);
+#ifdef DIVE_XFIXES_NO_SHAPE_INPUT
+    /* old libXfixes (Makefile probe: tests/probe/xfixes_input.c) */
+    XFixesSetWindowShapeRegion(dpy, overlay_win, ShapeInput, 0, 0, empty);
+#else
     XFixesSetWindowShapeInput(dpy, overlay_win, empty);
+#endif
     XFixesDestroyRegion(dpy, empty);
 
     glx_win = glXCreateWindow(dpy, fbconfig, overlay_win, NULL);
@@ -1075,7 +1128,10 @@ static int setup_gl(void) {
     glEnable(GL_LIGHT0);
 
     glEnable(GL_FOG);
-    glFogColor4f(DIVE_BG_R, DIVE_BG_G, DIVE_BG_B, 1.0f);
+    {
+        GLfloat fogcol[] = { DIVE_BG_R, DIVE_BG_G, DIVE_BG_B, 1.0f };
+        glFogfv(GL_FOG_COLOR, fogcol); /* note: no glFogColor4f in GL; this is it */
+    }
     glFogf(GL_FOG_DENSITY, 0.00012f);
     glFogi(GL_FOG_MODE, GL_EXP2);
 
