@@ -127,7 +127,7 @@ sudo dnf install wlroots-devel wayland-devel libxkbcommon-devel \
     pixman-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel
 # ALT Linux:
 sudo apt-get install libwlroots-devel libwayland-server-devel \
-    libxkbcommon-devel libpixman-devel libdrm-devel libEGL-devel libGLESv2-devel
+    libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel
 # (on ALT most of these arrive as dependencies of libwlroots-devel;
 #  X11 apps under dive also need the Xwayland server itself:
 #  ALT: xorg-xwayland, Debian: xwayland)

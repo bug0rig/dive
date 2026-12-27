@@ -77,7 +77,7 @@ dive-wayland: src/wayland.c src/dive3d.c src/dive3d.h src/config.h
 	  echo "*** dive-wayland needs wlroots + Wayland development files."; \
 	  echo "*** Debian/Ubuntu:  sudo apt install libwlroots-dev libwayland-dev libxkbcommon-dev libpixman-1-dev libdrm-dev libglvnd-dev"; \
 	  echo "*** Fedora:         sudo dnf install wlroots-devel wayland-devel libxkbcommon-devel pixman-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel"; \
-	  echo "*** ALT Linux:      sudo apt-get install libwlroots-devel libwayland-server-devel libxkbcommon-devel libpixman-devel libdrm-devel libEGL-devel libGLESv2-devel"; \
+	  echo "*** ALT Linux:      sudo apt-get install libwlroots-devel libwayland-server-devel libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel"; \
 	  echo "*** (on ALT most names arrive as dependencies of libwlroots-devel; the X11 'make' needs none of this)"; \
 	  exit 1; \
 	fi
