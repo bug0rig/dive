@@ -116,6 +116,14 @@
 #include "dive3d.h"
 #include "config.h"
 
+/* wl_pointer.axis vertical scrolling is protocol value 0 in every
+ * libwayland version (newer headers renamed the enum entry from
+ * WL_POINTER_AXIS_VERTICAL to WL_POINTER_AXIS_VERTICAL_SCROLL;
+ * comparing against the old name breaks there, against the new
+ * name breaks on older headers — the value is stable). */
+#define DIVE_AXIS_VERTICAL ((enum wl_pointer_axis)0)
+
+
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
 
@@ -848,7 +856,7 @@ static void dive_pointer_axis(struct dive_server *s, uint32_t time_msec,
 	uint32_t mods = s->current_keyboard ? wlr_keyboard_get_modifiers(s->current_keyboard) : 0;
 	bool super = (mods & WLR_MODIFIER_LOGO) != 0;
 
-	if (axis == WL_POINTER_AXIS_VERTICAL && super) {
+	if (axis == DIVE_AXIS_VERTICAL && super) {
 		float lx = 0, ly = 0;
 		struct dive_window *t = pick(s, s->px, s->py, &lx, &ly);
 		if (!t) t = s->grab_window;
