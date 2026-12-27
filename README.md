@@ -47,6 +47,12 @@ On touch: drag = X/Y, **pinch on a window = Z**, pinch on empty space = zoom.
 sudo apt install build-essential pkg-config \
     libx11-dev libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev
 
+# ALT Linux (apt-get there is RPM-based):
+sudo apt-get install gcc pkg-config \
+    libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel libGL-devel
+# …or: sudo epm install libX11-devel libXcomposite-devel \
+#          libXdamage-devel libXfixes-devel libGL-devel
+
 make
 ./dive            # takes over your X session as the window manager
 ./dive xterm      # …or spawn apps on startup: ./dive xterm firefox

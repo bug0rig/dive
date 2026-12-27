@@ -7,9 +7,13 @@
 #   make install    install ./dive to $(PREFIX)/bin
 #   make clean
 #
-# Native deps (Debian/Ubuntu):
-#   sudo apt install build-essential pkg-config libx11-dev \
+# Native deps:
+#   Debian/Ubuntu: sudo apt install build-essential pkg-config libx11-dev \
 #       libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev
+#   ALT Linux:     sudo apt-get install gcc pkg-config libX11-devel \
+#       libXcomposite-devel libXdamage-devel libXfixes-devel libGL-devel
+#                  (or: sudo epm install libX11-devel libXcomposite-devel \
+#       libXdamage-devel libXfixes-devel libGL-devel)
 
 CC      ?= cc
 CFLAGS  ?= -O2 -std=c99 -Wall -Wextra
@@ -24,12 +28,20 @@ endif
 all: dive
 
 dive: src/main.c src/dive3d.c src/dive3d.h src/config.h
-	@if ! pkg-config --exists x11 xcomposite xdamage xfixes gl 2>/dev/null && [ ! -f /usr/include/X11/Xlib.h ]; then \
-	  echo "*** dive needs X11 + GL development libraries, which weren't found."; \
-	  echo "*** Debian/Ubuntu:  sudo apt install libx11-dev libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev"; \
-	  echo "*** Fedora:         sudo dnf install libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel mesa-libGL-devel"; \
-	  echo "*** (meanwhile: 'make test', 'make demo' and 'make web' need none of that)"; \
-	  exit 1; \
+	@if ! pkg-config --exists x11 xcomposite xdamage xfixes gl 2>/dev/null; then \
+	  ok=1; \
+	  for h in X11/Xlib.h X11/extensions/Xcomposite.h X11/extensions/Xdamage.h X11/extensions/Xfixes.h GL/gl.h GL/glx.h; do \
+	    [ -f /usr/include/$$h ] || ok=0; \
+	  done; \
+	  if [ $$ok -eq 0 ]; then \
+	    echo "*** dive needs X11 + GL development headers, which weren't all found."; \
+	    echo "*** Debian/Ubuntu:  sudo apt install libx11-dev libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev"; \
+	    echo "*** Fedora:         sudo dnf install libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel mesa-libGL-devel"; \
+	    echo "*** ALT Linux:      sudo apt-get install libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel libGL-devel"; \
+	    echo "***            or:  sudo epm install libX11-devel libXcomposite-devel libXdamage-devel libXfixes-devel libGL-devel"; \
+	    echo "*** (meanwhile: 'make test', 'make demo' and 'make web' need none of that)"; \
+	    exit 1; \
+	  fi; \
 	fi
 	$(CC) $(CFLAGS) $(NATIVE_CFLAGS) -o $@ src/main.c src/dive3d.c $(NATIVE_LIBS) -lm
 
