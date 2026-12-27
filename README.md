@@ -1,2 +1,152 @@
-# dive
-A vibecoded 3D Linux window manager
+# 🌊 dive — a 3D window manager for Linux
+
+**The killer feature: windows live in three dimensions.** Not a 2D desktop with a
+parallax screensaver on top — every window is a physical card floating in a real
+3D space (X · Y · **Z**), with its own depth and rotation, that you can grab and
+move **however and wherever you want**:
+
+- **Drag** a window → moves in X/Y
+- **Scroll while dragging** (or Super+wheel) → shoves it through **Z**, toward or away from you
+- **Right-drag** → rotate it like a physical card (yaw/pitch)
+- **Middle-drag / Shift-drag** → pure depth move
+- **Drag empty space** → orbit the camera; wheel there → zoom
+- Windows you fling keep gliding with inertia; everything springs smoothly
+
+```
+$ make demo        # the 3D core, headless — watch z=-480 become z=+40,
+                   # same x/y, window grows 245px → 302px on screen
+== scrolled browser +520 in Z (same x/y, much bigger on screen) ==
+browser         430      160       40 |     851     226    1153     511 |   1704
+```
+
+---
+
+## Two ways to try it
+
+### 1. In your browser (playable right now, zero dependencies)
+
+```sh
+make web        # or: npm start, or: node web/server.js
+# → http://localhost:3000/
+```
+
+The browser twin (`web/`) is a faithful WebGL port of the native WM's 3D model —
+same camera, same projection, same raycast picking, same springs (the JS mirrors
+`src/dive3d.c` function-for-function). It has fake terminal/editor/browser/photos/
+music windows so you can feel the depth immediately: click the terminal and type
+`help`, `spawn`, `dive`. The right-hand panel exposes every window's six freedoms
+(X/Y/Z + yaw/pitch/roll) as sliders, plus a live readout of where the window
+actually lands on screen.
+
+On touch: drag = X/Y, **pinch on a window = Z**, pinch on empty space = zoom.
+
+### 2. Native Linux window manager (X11 + OpenGL, C)
+
+```sh
+# Debian/Ubuntu:
+sudo apt install build-essential pkg-config \
+    libx11-dev libxcomposite-dev libxdamage-dev libxfixes-dev libgl1-mesa-dev
+
+make
+./dive            # takes over your X session as the window manager
+./dive xterm      # …or spawn apps on startup: ./dive xterm firefox
+```
+
+dive is a compositing WM: it manual-redirects every client with XComposite,
+binds each client's pixmap as an OpenGL texture (GLX_EXT_texture_from_pixmap,
+with an XGetImage fallback), and renders each window as a textured, lit quad in
+3D space with a soft shadow on the back wall, fog-by-depth and a depth beam on
+the focused window. Try it nested first:
+
+```sh
+sudo apt install xvfb xterm
+Xvfb :99 -screen 0 1600x900x24 &
+DISPLAY=:99 ./dive xterm xterm &
+DISPLAY=:99 xterm   # more windows, then Super+wheel on them
+```
+
+**Native controls** (Super = Mod4; Alt works for all mouse grabs):
+
+| Gesture | Effect |
+|---|---|
+| Super+drag | move window in X/Y |
+| **Super+wheel** | **push/pull window under pointer in Z** ⭐ |
+| wheel while dragging | same, for the dragged window |
+| Super+middle-drag | move in Z |
+| Super+right-drag | rotate focused-under-pointer window |
+| Super+Shift+drag | orbit camera |
+| Super+wheel on empty space | dolly camera |
+| Super+arrows / Super+PgUp/PgDn | move focused window (X/Y / Z) |
+| Super+Shift+arrows | rotate focused window |
+| Super+R | face focused window to camera |
+| Super+F / Super+G | cascade / grid — in 3D, depths included |
+| Super+Tab | cycle focus |
+| Super+Q | close focused window |
+| Super+Return | spawn terminal |
+| Super+0 | reset camera |
+| Super+Escape | quit |
+
+Plain clicks are never swallowed: dive notes focus and replays the event to the
+client untouched.
+
+---
+
+## How it works
+
+```
+src/dive3d.h/.c   The whole 3D model, pure C99 + libm, no X/GL:
+                  vec3/mat4, perspective camera, project/raycast/
+                  drag-plane picking, spring+inertia window physics.
+                  This is the part that's unit-tested (33 checks).
+src/main.c        The native WM: XComposite manual redirect, Damage,
+                  GLX texture-from-pixmap rendering, passive grabs for
+                  3D drags, EWMH basics, fullscreen, cascade/grid.
+src/config.h      Mod key, colours, terminal command.
+web/              Browser twin: WebGL1 renderer, JS port of the same
+                  maths, canvas-textured fake windows, 6-DOF panel.
+tests/            Unit tests for dive3d (projection round-trips,
+                  rotated-plane picking, drag plane, Z clamp, springs).
+demo/headless.c   `make demo`: scripted drag/scroll/rotate/orbit
+                  gestures printed as on-screen rectangles.
+docs/DESIGN.md    Architecture notes, conventions, known limitations,
+                  and the roadmap (Wayland port, server-side decorations…).
+```
+
+Picking is a **ray cast**: the pointer becomes a ray through the perspective
+camera, intersected with each window's (possibly rotated) plane — so you can
+grab a tilted window, or one buried behind another, exactly where you see it.
+Dragging in X/Y is a ray∩plane test against `z = window.z`; the wheel simply
+changes that z. One maths core drives the native WM, the tests, the headless
+demo and the browser twin, so the gestures feel identical everywhere.
+
+Desktop space is right-handed (X right, Y up, Z toward you), units are
+"pixels at z=0". Windows spring toward their targets (stiff while held, glidy
+on release, with fling velocity), can sit anywhere in
+x ∈ [−1700,1700], y ∈ [−950,950], z ∈ [−950, ~1150] (and never cross the camera).
+
+## Tests
+
+```sh
+make test    # dive3d tests: 33 passed, 0 failed
+make demo    # narrative walkthrough of every gesture, numerically
+```
+
+## Status & honest limitations
+
+v0.1. The 3D core is fully tested; the native WM compiles clean
+(`-Wall -Wextra`) against current `libxcomposite ≥ 0.4.5` headers and runs the
+standard composited-WM playbook, but **has not yet had its first live X session
+in this repo's CI** (there's no X server in the development sandbox) — the
+browser twin is the battle-tested path today. Known v1 limitations, detailed in
+`docs/DESIGN.md`:
+
+- Input routing uses the X server's 2D stacking (restacked by depth ~10×/s), so
+  a heavily rotated overlap can disagree with the picture by a few pixels.
+- No server-side titlebars yet — clients draw their own (CSD), dive adds the
+  focus glow; Super+drag moves from anywhere.
+- No multi-monitor / RandR handling yet; single screen.
+- X11 only for now; a Wayland port (wlroots) is the documented next step.
+
+## License
+
+MIT — see `LICENSE`.

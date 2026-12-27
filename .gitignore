@@ -1,0 +1,4 @@
+/dive
+/build/
+*.o
+node_modules/
