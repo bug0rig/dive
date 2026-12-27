@@ -72,16 +72,31 @@ WAYLAND_LIBS   := $(shell pkg-config --libs   $(WAYLAND_PKGS) 2>/dev/null)
 WLROOTS_CFLAGS := $(shell pkg-config --cflags $(WLROOTS_PKG) 2>/dev/null)
 WLROOTS_LIBS   := $(shell pkg-config --libs   $(WLROOTS_PKG) 2>/dev/null)
 
-dive-wayland: src/wayland.c src/dive3d.c src/dive3d.h src/config.h
+# wlroots' public headers include "xdg-shell-protocol.h", which no
+# distro ships: generate it from the wayland-protocols XML with
+# wayland-scanner (tinywl does the same) and put build/ on the include
+# path for the wayland build only.
+XDG_SHELL_XML := $(shell pkg-config --variable=pkgdatadir wayland-protocols 2>/dev/null)/stable/xdg-shell/xdg-shell.xml
+ifeq ($(wildcard $(XDG_SHELL_XML)),)
+XDG_SHELL_XML := /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+endif
+
+build/xdg-shell-protocol.h:
+	@mkdir -p build
+	@command -v wayland-scanner >/dev/null 2>&1 || { echo "*** wayland-scanner not found (Debian: libwayland-dev, ALT: libwayland-server-devel or wayland-devel)."; exit 1; }
+	@[ -f "$(XDG_SHELL_XML)" ] || { echo "*** $(XDG_SHELL_XML) not found: install the wayland-protocols package."; exit 1; }
+	wayland-scanner server-header "$(XDG_SHELL_XML)" $@
+
+dive-wayland: build/xdg-shell-protocol.h src/wayland.c src/dive3d.c src/dive3d.h src/config.h
 	@if [ -z "$(WLROOTS_PKG)" ] || [ -z "$(WAYLAND_LIBS)" ]; then \
 	  echo "*** dive-wayland needs wlroots + Wayland development files."; \
-	  echo "*** Debian/Ubuntu:  sudo apt install libwlroots-dev libwayland-dev libxkbcommon-dev libpixman-1-dev libdrm-dev libglvnd-dev"; \
+	  echo "*** Debian/Ubuntu:  sudo apt install libwlroots-dev libwayland-dev libxkbcommon-dev libpixman-1-dev libdrm-dev libglvnd-dev wayland-protocols"; \
 	  echo "*** Fedora:         sudo dnf install wlroots-devel wayland-devel libxkbcommon-devel pixman-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel"; \
-	  echo "*** ALT Linux:      sudo apt-get install libwlroots-devel libwayland-server-devel libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel"; \
+	  echo "*** ALT Linux:      sudo apt-get install libwlroots-devel libwayland-server-devel libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel wayland-protocols"; \
 	  echo "*** (on ALT most names arrive as dependencies of libwlroots-devel; the X11 'make' needs none of this)"; \
 	  exit 1; \
 	fi
-	$(CC) $(CFLAGS) -std=c11 -DWLR_USE_UNSTABLE $(WAYLAND_CFLAGS) $(WLROOTS_CFLAGS) -o $@ src/wayland.c src/dive3d.c $(WAYLAND_LIBS) $(WLROOTS_LIBS) -lm
+	$(CC) $(CFLAGS) -std=c11 -DWLR_USE_UNSTABLE -Ibuild $(WAYLAND_CFLAGS) $(WLROOTS_CFLAGS) -o $@ src/wayland.c src/dive3d.c $(WAYLAND_LIBS) $(WLROOTS_LIBS) -lm
 
 wayland: dive-wayland
 
