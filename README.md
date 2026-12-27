@@ -121,13 +121,13 @@ wlroots' render-pass API only draws axis-aligned rectangles.
 ```sh
 # Debian/Ubuntu:
 sudo apt install libwlroots-dev libwayland-dev libxkbcommon-dev \
-    libpixman-1-dev libdrm-dev libglvnd-dev
+    libpixman-1-dev libdrm-dev libglvnd-dev wayland-protocols
 # Fedora:
 sudo dnf install wlroots-devel wayland-devel libxkbcommon-devel \
     pixman-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel
 # ALT Linux:
 sudo apt-get install libwlroots-devel libwayland-server-devel \
-    libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel
+    libxkbcommon-devel libpixman-devel libdrm-devel libglvnd-devel wayland-protocols
 # (on ALT most of these arrive as dependencies of libwlroots-devel;
 #  X11 apps under dive also need the Xwayland server itself:
 #  ALT: xorg-xwayland, Debian: xwayland)
