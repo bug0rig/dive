@@ -538,6 +538,8 @@ static void restack_by_depth(void) {
     for (int k = 0; k < client_count; k++) wins[k] = arr[k]->win;
     XRestackWindows(dpy, wins, client_count);
     free(wins); free(arr);
+    /* restacking clients must never bury the compositor overlay */
+    if (overlay_win) XRaiseWindow(dpy, overlay_win);
 }
 
 static void draw_grid(void) {
@@ -1097,6 +1099,13 @@ static int setup_gl(void) {
     glx_ctx = glXCreateNewContext(dpy, fbconfig, GLX_RGBA_TYPE, NULL, True);
     if (!glx_win || !glx_ctx) return fatal_glx("could not create GLX window/context");
     if (!glXMakeCurrent(dpy, glx_win, glx_ctx)) return fatal_glx("glXMakeCurrent failed");
+
+    /* MAP the overlay window. XCreateWindow/glXCreateWindow do not map
+     * it, and manual-redirect clients are invisible until a compositor
+     * draws them — forgetting this renders to an invisible window and
+     * leaves a black screen (first live-run bug, reported on ALT). */
+    XMapRaised(dpy, overlay_win);
+    XSync(dpy, False);
 
     /* texture-from-pixmap (fast path) — optional */
     p_glXBindTexImageEXT = (PFNGLXBINDTEXIMAGEEXTPROC)
