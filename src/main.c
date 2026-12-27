@@ -538,6 +538,8 @@ static void restack_by_depth(void) {
     for (int k = 0; k < client_count; k++) wins[k] = arr[k]->win;
     XRestackWindows(dpy, wins, client_count);
     free(wins); free(arr);
+    /* restacking clients must never bury the compositor overlay */
+    if (overlay_win) XRaiseWindow(dpy, overlay_win);
 }
 
 static void draw_grid(void) {
@@ -1094,9 +1096,25 @@ static int setup_gl(void) {
     XFixesDestroyRegion(dpy, empty);
 
     glx_win = glXCreateWindow(dpy, fbconfig, overlay_win, NULL);
+    if (!glx_win) return fatal_glx("could not create GLX window");
+    /* Prefer direct rendering; nested servers (Xephyr/Xvfb) often have
+     * no direct rendering, where a direct context can fail to become
+     * current — fall back to an indirect context instead of dying. */
     glx_ctx = glXCreateNewContext(dpy, fbconfig, GLX_RGBA_TYPE, NULL, True);
-    if (!glx_win || !glx_ctx) return fatal_glx("could not create GLX window/context");
-    if (!glXMakeCurrent(dpy, glx_win, glx_ctx)) return fatal_glx("glXMakeCurrent failed");
+    if (!glx_ctx || !glXMakeCurrent(dpy, glx_win, glx_ctx)) {
+        if (glx_ctx) { glXDestroyContext(dpy, glx_ctx); glx_ctx = NULL; }
+        fprintf(stderr, "dive: direct GLX unavailable, retrying with indirect context\n");
+        glx_ctx = glXCreateNewContext(dpy, fbconfig, GLX_RGBA_TYPE, NULL, False);
+        if (!glx_ctx || !glXMakeCurrent(dpy, glx_win, glx_ctx))
+            return fatal_glx("could not create/make-current GLX context (direct or indirect)");
+    }
+
+    /* MAP the overlay window. XCreateWindow/glXCreateWindow do not map
+     * it, and manual-redirect clients are invisible until a compositor
+     * draws them — forgetting this renders to an invisible window and
+     * leaves a black screen (first live-run bug, reported on ALT). */
+    XMapRaised(dpy, overlay_win);
+    XSync(dpy, False);
 
     /* texture-from-pixmap (fast path) — optional */
     p_glXBindTexImageEXT = (PFNGLXBINDTEXIMAGEEXTPROC)
@@ -1106,6 +1124,15 @@ static int setup_gl(void) {
     use_tfp = (p_glXBindTexImageEXT && p_glXReleaseTexImageEXT);
     if (!use_tfp)
         fprintf(stderr, "dive: GLX_EXT_texture_from_pixmap unavailable — using XGetImage uploads (slower)\n");
+    {
+        const unsigned char *ver = glGetString(GL_VERSION);
+        const unsigned char *ren = glGetString(GL_RENDERER);
+        fprintf(stderr, "dive: overlay 0x%lx %dx%d mapped | GL %s | %s | texture-from-pixmap %s\n",
+                (unsigned long)overlay_win, scr_w, scr_h,
+                ver ? (const char *)ver : "?",
+                ren ? (const char *)ren : "?",
+                use_tfp ? "on" : "off");
+    }
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);

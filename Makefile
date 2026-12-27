@@ -4,6 +4,7 @@
 #   make test       build + run the 3D-core unit tests (no X needed)
 #   make demo       headless demo of the 3D core (no X needed)
 #   make web        run the browser twin (node, no dependencies)
+#   make wayland    build the wlroots Wayland compositor (./dive-wayland)
 #   make install    install ./dive to $(PREFIX)/bin
 #   make clean
 #
@@ -59,6 +60,31 @@ dive: src/main.c src/dive3d.c src/dive3d.h src/config.h
 	fi
 	$(CC) $(CFLAGS) $(NATIVE_CFLAGS) -o $@ src/main.c src/dive3d.c $(NATIVE_LIBS) -lm
 
+# --- Wayland compositor (wlroots) -------------------------------------
+# pkg-config module names for wlroots are versioned differently across
+# distros (wlroots, wlroots-0.19, wlroots-0.18...): take the first that
+# exists. dive needs wlroots >= 0.18 (render-pass era); ALT Linux 11
+# ships 0.19.x as libwlroots-devel.
+WAYLAND_PKGS   := wayland-server pixman-1 xkbcommon glesv2 egl libdrm
+WLROOTS_PKG    := $(firstword $(shell for m in wlroots wlroots-0.19 wlroots-0.18; do pkg-config --exists $$m 2>/dev/null && echo $$m && break; done))
+WAYLAND_CFLAGS := $(shell pkg-config --cflags $(WAYLAND_PKGS) 2>/dev/null)
+WAYLAND_LIBS   := $(shell pkg-config --libs   $(WAYLAND_PKGS) 2>/dev/null)
+WLROOTS_CFLAGS := $(shell pkg-config --cflags $(WLROOTS_PKG) 2>/dev/null)
+WLROOTS_LIBS   := $(shell pkg-config --libs   $(WLROOTS_PKG) 2>/dev/null)
+
+dive-wayland: src/wayland.c src/dive3d.c src/dive3d.h src/config.h
+	@if [ -z "$(WLROOTS_PKG)" ] || [ -z "$(WAYLAND_LIBS)" ]; then \
+	  echo "*** dive-wayland needs wlroots + Wayland development files."; \
+	  echo "*** Debian/Ubuntu:  sudo apt install libwlroots-dev libwayland-dev libxkbcommon-dev libpixman-1-dev libdrm-dev libglvnd-dev"; \
+	  echo "*** Fedora:         sudo dnf install wlroots-devel wayland-devel libxkbcommon-devel pixman-devel libdrm-devel mesa-libEGL-devel mesa-libGLES-devel"; \
+	  echo "*** ALT Linux:      sudo apt-get install libwlroots-devel libwayland-server-devel libxkbcommon-devel libpixman-devel libdrm-devel libEGL-devel libGLESv2-devel"; \
+	  echo "*** (on ALT most names arrive as dependencies of libwlroots-devel; the X11 'make' needs none of this)"; \
+	  exit 1; \
+	fi
+	$(CC) $(CFLAGS) -std=c11 -DWLR_USE_UNSTABLE $(WAYLAND_CFLAGS) $(WLROOTS_CFLAGS) -o $@ src/wayland.c src/dive3d.c $(WAYLAND_LIBS) $(WLROOTS_LIBS) -lm
+
+wayland: dive-wayland
+
 # --- everything below runs without X11/GL -------------------------------
 test: build/test_dive3d
 	./build/test_dive3d
@@ -82,6 +108,6 @@ install: dive
 	install -m 0755 dive $(PREFIX)/bin/dive
 
 clean:
-	rm -rf build dive
+	rm -rf build dive dive-wayland
 
-.PHONY: all test demo web install clean
+.PHONY: all test demo web wayland install clean

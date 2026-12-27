@@ -119,9 +119,8 @@ exactly (plus spawn-from-the-deep and minimize-to-dock tweens).
 1. **2D input vs 3D picture skew.** Unmodified clicks route through X's
    stacking, which is restacked by *centre depth*. A window rotated 70°
    overlapping another can own pixels in the picture that X delivers to its
-   neighbour (or vice versa). Fix path: shape the overlay window's input
-   region dynamically? No — the real fix is a Wayland port where the
-   compositor owns input entirely and raycasts like the web twin.
+   neighbour (or vice versa). Fixed in the Wayland build (Roadmap #5),
+   where the compositor owns input entirely and raycasts like the web twin.
 2. **No server-side decorations.** Clients draw their own titlebars (CSD);
    dive adds a focus glow/border quad. Super+drag works from anywhere, so
    decoration-less clients (terminals) are still fully movable.
@@ -141,10 +140,15 @@ exactly (plus spawn-from-the-deep and minimize-to-dock tweens).
 3. Window resize gestures natively (corner grip like the web twin), snap
    assists (magnetic half/centre positions in X/Y, depth stops at z=0).
 4. Multi-monitor: one desktop volume per output, windows migrate by drag.
-5. **Wayland port on wlroots**: the dive3d core drops in unchanged; wlroots
-   gives surfaces + damage + input ownership, enabling exact raycast input
-   routing (limitation #1 disappears), per-surface 3D transforms in the
-   scene graph, and fractional scaling. This is the long-term home of dive.
+5. **Wayland port on wlroots** — done in v1 (`src/wayland.c`, `make wayland`):
+   the dive3d core dropped in unchanged; wlroots gives surfaces + input
+   ownership, so input routing is an exact ray cast (limitation #1 is gone
+   there). Since wlroots 0.18's render-pass API only draws axis-aligned
+   rects, windows are drawn with dive's own GLES2 shaders (2D + external-OES
+   variants) via `wlr_gles2_texture_get_attribs()` /
+   `wlr_gles2_renderer_get_buffer_fbo()`, presented with
+   `wlr_output_commit_state()`. Still todo: xdg popups, multi-output
+   viewports, hardware cursor, fractional scaling, scene-graph transforms.
 
 ## Why X11 first?
 

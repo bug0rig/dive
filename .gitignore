@@ -1,4 +1,5 @@
 /dive
+/dive-wayland
 /build/
 *.o
 node_modules/
