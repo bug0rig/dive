@@ -2,13 +2,15 @@
 #ifndef DIVE_CONFIG_H
 #define DIVE_CONFIG_H
 
-#include <X11/Xlib.h>
-
 /* Super (Mod4) is the dive key, like a modern tiling WM. Alt also works
  * for mouse grabs (see grabalt in main.c) for people whose keyboards
- * give them no Super. */
+ * give them no Super. (X11 build only; the Wayland build defines
+ * DIVE_NO_X11_CONFIG and reads raw key events instead.) */
+#ifndef DIVE_NO_X11_CONFIG
+#include <X11/Xlib.h>
 #define DIVE_MOD      Mod4Mask
 #define DIVE_ALT      Mod1Mask
+#endif
 
 /* Spawned by Super+Return if set, else $TERMINAL, else xterm. */
 #define DIVE_TERMINAL "xterm"
