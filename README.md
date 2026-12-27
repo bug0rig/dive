@@ -62,14 +62,26 @@ dive is a compositing WM: it manual-redirects every client with XComposite,
 binds each client's pixmap as an OpenGL texture (GLX_EXT_texture_from_pixmap,
 with an XGetImage fallback), and renders each window as a textured, lit quad in
 3D space with a soft shadow on the back wall, fog-by-depth and a depth beam on
-the focused window. Try it nested first:
+the focused window. Try it nested first (safe: your real session is untouched):
 
 ```sh
-sudo apt install xvfb xterm
-Xvfb :99 -screen 0 1600x900x24 &
-DISPLAY=:99 ./dive xterm xterm &
-DISPLAY=:99 xterm   # more windows, then Super+wheel on them
+# Debian/Ubuntu: sudo apt install xserver-xephyr xterm
+# ALT Linux:     sudo apt-get install xorg-xephyr xterm
+Xephyr :1 -screen 1600x900x24 &
+# wait for the nested server's socket before connecting to it:
+while [ ! -e /tmp/.X11-unix/X1 ]; do sleep 0.2; done
+DISPLAY=:1 ./dive xterm &
+DISPLAY=:1 xterm &        # more windows, then Alt+wheel on them
 ```
+
+Notes for nested testing: inside the Xephyr window use **Alt** instead of
+Super — your host WM owns Super at the host level (dive accepts Alt for all
+mouse grabs and key grabs). Xephyr may print harmless `/dev/input` warnings
+(check its *last* line if it exits; run it in the foreground once to see).
+Remove stale locks with `rm -f /tmp/.X1-lock /tmp/.X11-unix/X1` if a previous
+`:1` server died uncleanly. Exit dive with Alt+Escape, then close the Xephyr
+window. (`Xvfb :99` also works for a headless smoke test, but you can't see
+or interact with it directly — Xephyr is the way to actually try the 3D.)
 
 **Native controls** (Super = Mod4; Alt works for all mouse grabs):
 
