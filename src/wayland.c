@@ -116,6 +116,14 @@
 #include "dive3d.h"
 #include "config.h"
 
+/* libwayland >= 1.24 renamed the wl_pointer.axis entries
+ * vertical/horizontal to vertical_scroll/horizontal_scroll (numeric
+ * values unchanged: vertical = 0, horizontal = 1) and dropped the old
+ * names. Map back where needed so older headers keep working. */
+#ifndef WL_POINTER_AXIS_VERTICAL
+#define WL_POINTER_AXIS_VERTICAL WL_POINTER_AXIS_VERTICAL_SCROLL
+#endif
+
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
 
