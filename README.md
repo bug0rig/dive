@@ -140,7 +140,10 @@ make demo    # narrative walkthrough of every gesture, numerically
 ## Status & honest limitations
 
 v0.1. The 3D core is fully tested; the native WM compiles clean
-(`-Wall -Wextra`) against current `libxcomposite ≥ 0.4.5` headers and runs the
+(`-Wall -Wextra`) against both current and older X11 headers (the Makefile
+probes for the 2-arg vs 5-arg `XCompositeNameWindowPixmap` and for
+`XFixesSetWindowShapeInput`, so older libXcomposite/libXfixes — e.g. on
+ALT Linux — build via fallbacks) and runs the
 standard composited-WM playbook, but **has not yet had its first live X session
 in this repo's CI** (there's no X server in the development sandbox) — the
 browser twin is the battle-tested path today. Known v1 limitations, detailed in
