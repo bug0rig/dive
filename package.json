@@ -1,0 +1,11 @@
+{
+  "name": "dive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "dive — a 3D window manager for Linux (X11/OpenGL native build + browser twin)",
+  "scripts": {
+    "start": "node web/server.js",
+    "web": "node web/server.js"
+  },
+  "engines": { "node": ">=18" }
+}

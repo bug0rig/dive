@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>dive — the 3D window manager</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<header id="topbar">
+  <div class="brand">
+    <span class="logo">🌊</span>
+    <div>
+      <div class="brand-name">DIVE</div>
+      <div class="brand-sub">3D window manager · X · Y · <b>Z</b></div>
+    </div>
+  </div>
+  <nav class="actions">
+    <div class="menu-wrap">
+      <button id="btnNew" class="btn primary">＋ New window ▾</button>
+      <div id="spawnMenu" class="menu" hidden>
+        <button data-spawn="terminal">⌨ Terminal</button>
+        <button data-spawn="editor">📝 Editor</button>
+        <button data-spawn="browser">🌐 Browser</button>
+        <button data-spawn="photos">🏔 Photos</button>
+        <button data-spawn="music">🎵 Music</button>
+      </div>
+    </div>
+    <button id="btnCascade" class="btn">Cascade in 3D</button>
+    <button id="btnGrid" class="btn">Grid</button>
+    <button id="btnFlatAll" class="btn">Flatten all</button>
+    <button id="btnCam" class="btn">⟲ Camera</button>
+  </nav>
+</header>
+
+<aside id="panel">
+  <div class="panel-title">SELECTED WINDOW</div>
+  <div id="panelName" class="panel-name">none — click a window</div>
+  <div id="panelBody" hidden>
+    <label>Depth · Z <span id="vZ" class="val"></span>
+      <input id="sZ" type="range" min="-950" max="1150" step="1">
+    </label>
+    <label>Side · X <span id="vX" class="val"></span>
+      <input id="sX" type="range" min="-1700" max="1700" step="1">
+    </label>
+    <label>Height · Y ↑ <span id="vY" class="val"></span>
+      <input id="sY" type="range" min="-950" max="950" step="1">
+    </label>
+    <label>Yaw <span id="vYaw" class="val"></span>
+      <input id="sYaw" type="range" min="-77" max="77" step="1">
+    </label>
+    <label>Pitch <span id="vPitch" class="val"></span>
+      <input id="sPitch" type="range" min="-77" max="77" step="1">
+    </label>
+    <label>Roll <span id="vRoll" class="val"></span>
+      <input id="sRoll" type="range" min="-180" max="180" step="1">
+    </label>
+    <div id="panelInfo" class="panel-info"></div>
+    <div class="panel-btns">
+      <button id="btnCloser" class="btn small">← Pull toward me</button>
+      <button id="btnFarther" class="btn small">Push away →</button>
+      <button id="btnFlat" class="btn small">Face camera</button>
+      <button id="btnCloseWin" class="btn small danger">Close</button>
+    </div>
+    <p class="panel-tip">Tip: <b>scroll your mouse wheel</b> while holding any
+    window to shove it through depth. Everything above is the same
+    six freedoms, with sliders.</p>
+  </div>
+</aside>
+
+<details id="hints" open>
+  <summary>🖱 controls — move windows in all 3 planes</summary>
+  <ul>
+    <li><b>Drag</b> a window · move in X/Y</li>
+    <li><b>Scroll while dragging</b> · push / pull in <b>Z</b> ⭐</li>
+    <li><b>Middle-drag</b> or <b>Shift-drag</b> · move in Z</li>
+    <li><b>Right-drag</b> a window · rotate (yaw / pitch)</li>
+    <li><b>Drag corner grip</b> · resize &nbsp;·&nbsp; <b>double-click</b> · face camera</li>
+    <li><b>Drag empty space</b> · orbit camera &nbsp;·&nbsp; <b>wheel on empty</b> · zoom</li>
+    <li><b>Arrows</b> move focused · <b>PgUp/PgDn</b> or <b>E/Q</b> = depth · <b>R</b> flatten · <b>F</b> cascade · <b>N</b> new · <b>Tab</b> cycle</li>
+    <li>Click the <b>terminal</b> and type: <code>help</code>, <code>spawn</code>, <code>dive</code>…</li>
+    <li>Touch: drag = X/Y, <b>pinch on a window</b> = Z, pinch on empty = zoom</li>
+  </ul>
+</details>
+
+<nav id="dock" aria-label="windows"></nav>
+<div id="toast" role="status"></div>
+
+<div id="glError" hidden>
+  <h1>🌊 dive needs WebGL</h1>
+  <p>Your browser couldn't create a WebGL context, so the 3D desktop can't render.
+  Try a recent Chrome, Firefox, Safari or Edge — or run the native build:
+  <code>make &amp;&amp; ./dive</code> on a Linux box with X11 + OpenGL.</p>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
