@@ -1419,7 +1419,8 @@ static void render_output(struct dive_output *dpo) {
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	}
 
-	eglMakeCurrent(prev_dpy, prev_draw, prev_read, prev_ctx);
+	if (prev_ctx != EGL_NO_CONTEXT)
+		eglMakeCurrent(prev_dpy, prev_draw, prev_read, prev_ctx);
 	if (!fbo) {
 		wlr_log(WLR_ERROR, "no FBO available for output buffer");
 		return;
@@ -1476,14 +1477,16 @@ static void on_new_output(struct wl_listener *l, void *data) {
 
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
-	struct wlr_output_mode *mode = wlr_output_preferred_mode(output);
-	if (mode) {
-		wlr_output_state_set_mode(&state, mode);
-	} else {
-		struct wlr_output_mode custom = {
-			.width = 1280, .height = 800, .refresh = 60000,
-		};
-		wlr_output_state_set_mode(&state, &custom);
+	/* Only pick a mode if the backend has not already: some backends
+	 * (X11) reject predefined modes and require custom ones, while
+	 * others advertise fixed modes where custom ones may smear.
+	 * Leaving an existing mode alone sidesteps both. */
+	if (output->width <= 0 || output->height <= 0) {
+		struct wlr_output_mode *mode = wlr_output_preferred_mode(output);
+		int32_t mw = mode ? (int32_t)mode->width : 1280;
+		int32_t mh = mode ? (int32_t)mode->height : 800;
+		int32_t mrefresh = mode ? (int32_t)mode->refresh : 0;
+		wlr_output_state_set_custom_mode(&state, mw, mh, mrefresh);
 	}
 	wlr_output_state_set_enabled(&state, true);
 	if (!wlr_output_commit_state(output, &state))
@@ -1733,6 +1736,7 @@ int main(int argc, char *argv[]) {
 			return 1;
 		}
 		gl_init(s);
+		if (prev_ctx != EGL_NO_CONTEXT)
 		eglMakeCurrent(prev_dpy, prev_draw, prev_read, prev_ctx);
 	}
 
