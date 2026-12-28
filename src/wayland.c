@@ -280,6 +280,12 @@ struct dive_server {
 
 	struct dive_window **sort_buf;
 	size_t sort_cap;
+	/* off-screen render target for readback presentation */
+	GLuint fb_tex, fb_fbo, fb_depth_rb;
+	int fb_w, fb_h;
+	unsigned char *fb_readback;
+	size_t fb_readback_cap;
+	bool fb_readback_logged;
 
 	struct wl_listener on_new_output;
 	struct wl_listener on_new_input;
@@ -1342,6 +1348,88 @@ static struct wlr_buffer *acquire_buffer(struct dive_server *s,
 	return dpo->buffers[0];
 }
 
+/* Off-screen render target used when the allocator buffer has no
+ * dmabuf FBO (SHM allocator under nested X11/headless backends):
+ * wlroots' GLES2 FBO helper only handles dmabuf buffers. */
+static bool ensure_own_fb(struct dive_server *s, int w, int h) {
+	if (s->fb_fbo && s->fb_w == w && s->fb_h == h)
+		return true;
+	if (s->fb_fbo) { glDeleteFramebuffers(1, &s->fb_fbo); s->fb_fbo = 0; }
+	if (s->fb_tex) { glDeleteTextures(1, &s->fb_tex); s->fb_tex = 0; }
+	if (s->fb_depth_rb) { glDeleteRenderbuffers(1, &s->fb_depth_rb); s->fb_depth_rb = 0; }
+	glGenTextures(1, &s->fb_tex);
+	glBindTexture(GL_TEXTURE_2D, s->fb_tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glGenRenderbuffers(1, &s->fb_depth_rb);
+	glBindRenderbuffer(GL_RENDERBUFFER, s->fb_depth_rb);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
+	glBindRenderbuffer(GL_RENDERBUFFER, 0);
+	glGenFramebuffers(1, &s->fb_fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, s->fb_fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s->fb_tex, 0);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s->fb_depth_rb);
+	GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	s->fb_w = w;
+	s->fb_h = h;
+	if (status != GL_FRAMEBUFFER_COMPLETE) {
+		wlr_log(WLR_ERROR, "off-screen FBO incomplete (0x%x)", status);
+		return false;
+	}
+	return true;
+}
+
+/* Read our off-screen render target back into a non-dmabuf allocator
+ * buffer (SHM): GL readback is bottom-up RGBA, buffer memory is
+ * top-down BGRA(X), so rows are flipped and R/B swapped while copying. */
+static bool copy_fb_to_buffer(struct dive_server *s, struct wlr_buffer *buf, int w, int h) {
+	void *data = NULL;
+	uint32_t format = 0;
+	size_t stride = 0;
+	if (!wlr_buffer_begin_data_ptr_access(buf, WLR_BUFFER_DATA_PTR_ACCESS_WRITE,
+			&data, &format, &stride))
+		return false;
+	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888) {
+		wlr_log(WLR_ERROR, "readback: unexpected buffer format 0x%08x", format);
+		wlr_buffer_end_data_ptr_access(buf);
+		return false;
+	}
+	size_t need = (size_t)w * (size_t)h * 4u;
+	if (s->fb_readback_cap < need) {
+		unsigned char *nb = realloc(s->fb_readback, need);
+		if (!nb) {
+			wlr_buffer_end_data_ptr_access(buf);
+			return false;
+		}
+		s->fb_readback = nb;
+		s->fb_readback_cap = need;
+	}
+	glBindFramebuffer(GL_FRAMEBUFFER, s->fb_fbo);
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, s->fb_readback);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	size_t rowbytes = (size_t)w * 4u;
+	for (int y = 0; y < h; y++) {
+		const unsigned char *src = s->fb_readback + (size_t)(h - 1 - y) * rowbytes;
+		unsigned char *dst = (unsigned char *)data + (size_t)y * stride;
+		for (int x = 0; x < w; x++) {
+			dst[0] = src[2];
+			dst[1] = src[1];
+			dst[2] = src[0];
+			dst[3] = src[3];
+			src += 4;
+			dst += 4;
+		}
+	}
+	wlr_buffer_end_data_ptr_access(buf);
+	return true;
+}
+
 static void render_output(struct dive_output *dpo) {
 	struct dive_server *s = dpo->server;
 	struct wlr_output *output = dpo->output;
@@ -1366,6 +1454,20 @@ static void render_output(struct dive_output *dpo) {
 	}
 
 	GLuint fbo = wlr_gles2_renderer_get_buffer_fbo(s->renderer, buf);
+	bool direct_fbo = fbo != 0;
+	if (!direct_fbo) {
+		/* Allocator buffer is not dmabuf-backed (SHM allocator under
+		 * the nested X11/headless backends): wlroots' GLES2 FBO helper
+		 * only handles dmabuf buffers, so it returned 0. Render into
+		 * our own FBO and read back into the buffer after drawing. */
+		if (!s->fb_readback_logged) {
+			s->fb_readback_logged = true;
+			wlr_log(WLR_INFO, "output buffer has no dmabuf FBO; using readback presentation");
+		}
+		if (ensure_own_fb(s, w, h))
+			fbo = s->fb_fbo;
+	}
+	bool copied = false;
 	if (fbo) {
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 		glViewport(0, 0, w, h);
@@ -1437,12 +1539,15 @@ static void render_output(struct dive_output *dpo) {
 			}
 		}
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		if (!direct_fbo)
+			copied = copy_fb_to_buffer(s, buf, w, h);
 	}
 
 	if (prev_ctx != EGL_NO_CONTEXT)
 		eglMakeCurrent(prev_dpy, prev_draw, prev_read, prev_ctx);
-	if (!fbo) {
-		wlr_log(WLR_ERROR, "no FBO available for output buffer");
+	if (!fbo || (!direct_fbo && !copied)) {
+		if (fbo)
+			wlr_log(WLR_ERROR, "readback into output buffer failed");
 		return;
 	}
 
