@@ -104,6 +104,7 @@
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_pointer.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_shm.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
@@ -269,6 +270,7 @@ struct dive_server {
 	float grab_w, grab_h;                /* window size at grab (RESIZE) */
 	double last_sx, last_sy;             /* previous motion (ROTATE/ORBIT) */
 
+	int pointer_count;
 	bool follow_mouse;
 	bool dirty;
 	char *term_cmd;
@@ -291,6 +293,7 @@ static void window_teardown(struct dive_window *w);
 static void focus_window(struct dive_server *s, struct dive_window *w);
 static void schedule_all(struct dive_server *s);
 static void configure_size(struct dive_window *w);
+static void update_seat_capabilities(struct dive_server *s);
 
 /* ------------------------------------------------------------------ */
 /* picking                                                             */
@@ -923,7 +926,22 @@ static void ptr_dev_destroy(struct wl_listener *l, void *data) {
 	wl_list_remove(&pd->button.link);
 	wl_list_remove(&pd->axis.link);
 	wl_list_remove(&pd->dev_destroy.link);
+	pd->server->pointer_count--;
+	update_seat_capabilities(pd->server);
 	free(pd);
+}
+
+/* wlroots does not announce seat capabilities on its own: compositors
+ * must call wlr_seat_set_capabilities() when devices appear/disappear,
+ * or clients never create wl_pointer/wl_keyboard objects (Xwayland
+ * dereferences its NULL pointer and crashes). */
+static void update_seat_capabilities(struct dive_server *s) {
+	uint32_t caps = 0;
+	if (!wl_list_empty(&s->keyboards))
+		caps |= WL_SEAT_CAPABILITY_KEYBOARD;
+	if (s->pointer_count > 0)
+		caps |= WL_SEAT_CAPABILITY_POINTER;
+	wlr_seat_set_capabilities(s->seat, caps);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1076,6 +1094,7 @@ static void kb_destroy(struct wl_listener *l, void *data) {
 	wl_list_remove(&dkb->link);
 	if (dkb->server->current_keyboard == dkb->kb)
 		dkb->server->current_keyboard = NULL;
+	update_seat_capabilities(dkb->server);
 	free(dkb);
 }
 
@@ -1114,6 +1133,7 @@ static void add_keyboard(struct dive_server *s, struct wlr_input_device *device)
 	if (s->focused && s->focused->surface)
 		wlr_seat_keyboard_notify_enter(s->seat, s->focused->surface,
 			dkb->kb->keycodes, dkb->kb->num_keycodes, &dkb->kb->modifiers);
+	update_seat_capabilities(s);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1536,6 +1556,8 @@ static void on_new_input(struct wl_listener *l, void *data) {
 		wl_signal_add(&pd->pointer->events.axis, &pd->axis);
 		pd->dev_destroy.notify = ptr_dev_destroy;
 		wl_signal_add(&device->events.destroy, &pd->dev_destroy);
+		s->pointer_count++;
+		update_seat_capabilities(s);
 		break;
 	}
 	default:
@@ -1743,6 +1765,10 @@ int main(int argc, char *argv[]) {
 	s->compositor = wlr_compositor_create(s->display, 6, s->renderer);
 	wlr_subcompositor_create(s->display);
 	wlr_data_device_manager_create(s->display);
+	/* wlroots >= 0.18 does not create wl_shm implicitly: without it,
+	 * SHM clients (weston-terminal, Xwayland) dereference a NULL wl_shm
+	 * and segfault on connect. */
+	wlr_shm_create_with_renderer(s->display, 1, s->renderer);
 
 	s->seat = wlr_seat_create(s->display, "seat0");
 
