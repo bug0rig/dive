@@ -90,6 +90,9 @@
 #include <drm_fourcc.h>
 
 #include <wlr/backend.h>
+#include <wlr/backend/drm.h>
+#include <wlr/backend/headless.h>
+#include <wlr/backend/x11.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/egl.h>
@@ -286,6 +289,7 @@ struct dive_server {
 	unsigned char *fb_readback;
 	size_t fb_readback_cap;
 	bool fb_readback_logged;
+	bool frame_logged;
 
 	struct wl_listener on_new_output;
 	struct wl_listener on_new_input;
@@ -527,6 +531,7 @@ static void surface_map(struct wl_listener *l, void *data) {
 		configure_size(w);
 	}
 	focus_window(s, w);
+	wlr_log(WLR_INFO, "window mapped (%dx%d)", (int)w->win.w, (int)w->win.h);
 	s->dirty = true;
 	schedule_all(s);
 }
@@ -537,6 +542,7 @@ static void surface_unmap(struct wl_listener *l, void *data) {
 	if (w->dead) return;
 	struct dive_server *s = w->server;
 	w->mapped = false;
+	wlr_log(WLR_INFO, "window unmapped (%dx%d)", (int)w->win.w, (int)w->win.h);
 	if (s->focused == w) focus_window(s, NULL);
 	if (s->hovered == w) s->hovered = NULL;
 	s->dirty = true;
@@ -953,11 +959,15 @@ static void update_seat_capabilities(struct dive_server *s) {
 /* ------------------------------------------------------------------ */
 /* keyboard + keybindings                                              */
 
-static void spawn_terminal(struct dive_server *s) {
+static void spawn_cmd(const char *cmdline) {
 	char cmd[1024];
-	snprintf(cmd, sizeof(cmd), "%s >/dev/null 2>&1 &", s->term_cmd);
+	snprintf(cmd, sizeof(cmd), "%s >/dev/null 2>&1 &", cmdline);
 	int rc = system(cmd);
 	(void)rc;
+}
+
+static void spawn_terminal(struct dive_server *s) {
+	spawn_cmd(s->term_cmd);
 }
 
 static void cycle_focus(struct dive_server *s, int dir) {
@@ -1467,6 +1477,14 @@ static void render_output(struct dive_output *dpo) {
 		if (ensure_own_fb(s, w, h))
 			fbo = s->fb_fbo;
 	}
+	if (!s->frame_logged) {
+		s->frame_logged = true;
+		struct wlr_dmabuf_attributes dmabuf_attrs;
+		bool is_dmabuf = wlr_buffer_get_dmabuf(buf, &dmabuf_attrs);
+		wlr_log(WLR_INFO, "first frame: %s presentation, output buffer %s (%dx%d)",
+			direct_fbo ? "direct-FBO" : "readback",
+			is_dmabuf ? "dmabuf-backed" : "data-ptr (shm/dumb)", w, h);
+	}
 	bool copied = false;
 	if (fbo) {
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -1844,6 +1862,10 @@ int main(int argc, char *argv[]) {
 		wlr_log(WLR_ERROR, "dive needs a GLES2 renderer (try WLR_RENDERER=gles2)");
 		return 1;
 	}
+	wlr_log(WLR_INFO, "backend: %s",
+		wlr_backend_is_x11(s->backend) ? "x11" :
+		wlr_backend_is_drm(s->backend) ? "drm" :
+		wlr_backend_is_headless(s->backend) ? "headless" : "other");
 	s->allocator = wlr_allocator_autocreate(s->backend, s->renderer);
 	if (!s->allocator) {
 		wlr_log(WLR_ERROR, "failed to create buffer allocator");
@@ -1915,7 +1937,14 @@ int main(int argc, char *argv[]) {
 		wl_event_source_timer_update(s->tick_source, 16);
 
 	wlr_log(WLR_INFO, "dive-wayland running (3D Wayland compositor). WAYLAND_DISPLAY=%s", sock);
-	wlr_log(WLR_INFO, "clients: WAYLAND_DISPLAY=%s weston-terminal &   (Super+Esc quits dive)", sock);
+	wlr_log(WLR_INFO, "clients: open ANOTHER terminal, then: WAYLAND_DISPLAY=%s weston-terminal &", sock);
+	wlr_log(WLR_INFO, "(or restart with DIVE_AUTOSTART=weston-terminal; Super+Esc quits dive)");
+
+	const char *autostart = getenv("DIVE_AUTOSTART");
+	if (autostart && *autostart) {
+		wlr_log(WLR_INFO, "DIVE_AUTOSTART: spawning '%s'", autostart);
+		spawn_cmd(autostart);
+	}
 
 	wl_display_run(s->display);
 	wlr_log(WLR_INFO, "dive-wayland exiting");
