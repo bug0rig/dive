@@ -144,6 +144,11 @@ WLR_BACKENDS=x11 ./dive-wayland
 WAYLAND_DISPLAY=wayland-1 weston-terminal &
 ```
 
+(Paste carefully: anything typed while dive holds the foreground only
+runs after dive exits — use a second terminal, or run dive with `&`.
+One-command smoke test that spawns a client for you:
+`WLR_BACKENDS=x11 DIVE_AUTOSTART=weston-terminal ./dive-wayland`.)
+
 From a Wayland session (Weston, KWin, another wlroots compositor) use
 `WLR_BACKENDS=wayland ./dive-wayland` instead;
 `WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 ./dive-wayland` is a smoke
